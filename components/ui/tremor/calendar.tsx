@@ -23,21 +23,14 @@ import {
 import { cn } from "@/lib/utils";
 import { focusRing } from "@/lib/app/utils";
 
-interface NavigationButtonProps
-  extends React.HTMLAttributes<HTMLButtonElement> {
+interface NavigationButtonProps extends React.HTMLAttributes<HTMLButtonElement> {
   onClick: () => void;
   icon: React.ElementType;
   disabled?: boolean;
 }
 
-const NavigationButton = React.forwardRef<
-  HTMLButtonElement,
-  NavigationButtonProps
->(
-  (
-    { onClick, icon, disabled, ...props }: NavigationButtonProps,
-    forwardedRef,
-  ) => {
+const NavigationButton = React.forwardRef<HTMLButtonElement, NavigationButtonProps>(
+  ({ onClick, icon, disabled, ...props }: NavigationButtonProps, forwardedRef) => {
     const Icon = icon;
     return (
       <button
@@ -115,10 +108,7 @@ const Calendar = ({
         table: "w-full border-collapse space-y-4",
         head_cell: "w-36 text-body-small text-center text-black-alpha-32 pb-8",
         row: "w-full mt-2",
-        cell: cn(
-          "relative p-0 text-center focus-within:relative",
-          "text-accent-black",
-        ),
+        cell: cn("relative p-0 text-center focus-within:relative", "text-accent-black"),
         day: cn(
           "size-36 rounded text-body-small text-accent-black focus:z-10",
           "flex items-center justify-center p-0 leading-none",
@@ -130,8 +120,7 @@ const Calendar = ({
           "rounded",
           "aria-selected:bg-accent-black aria-selected:text-accent-white",
         ),
-        day_disabled:
-          "!text-black-alpha-32 line-through disabled:hover:bg-transparent",
+        day_disabled: "!text-black-alpha-32 line-through disabled:hover:bg-transparent",
         day_outside: "text-black-alpha-32 !text-black-alpha-32",
         day_range_middle: cn(
           "!rounded-none",
@@ -143,20 +132,11 @@ const Calendar = ({
         ...classNames,
       }}
       components={{
-        IconLeft: () => (
-          <RiArrowLeftSLine aria-hidden="true" className="size-16" />
-        ),
-        IconRight: () => (
-          <RiArrowRightSLine aria-hidden="true" className="size-16" />
-        ),
+        IconLeft: () => <RiArrowLeftSLine aria-hidden="true" className="size-16" />,
+        IconRight: () => <RiArrowRightSLine aria-hidden="true" className="size-16" />,
         Caption: ({ ...props }) => {
-          const {
-            goToMonth,
-            nextMonth,
-            previousMonth,
-            currentMonth,
-            displayMonths,
-          } = useNavigation();
+          const { goToMonth, nextMonth, previousMonth, currentMonth, displayMonths } =
+            useNavigation();
           const { numberOfMonths, fromDate, toDate } = useDayPicker();
 
           const displayIndex = displayMonths.findIndex((month) =>
@@ -170,20 +150,14 @@ const Calendar = ({
 
           const goToPreviousYear = () => {
             const targetMonth = addYears(currentMonth, -1);
-            if (
-              previousMonth &&
-              (!fromDate || targetMonth.getTime() >= fromDate.getTime())
-            ) {
+            if (previousMonth && (!fromDate || targetMonth.getTime() >= fromDate.getTime())) {
               goToMonth(targetMonth);
             }
           };
 
           const goToNextYear = () => {
             const targetMonth = addYears(currentMonth, 1);
-            if (
-              nextMonth &&
-              (!toDate || targetMonth.getTime() <= toDate.getTime())
-            ) {
+            if (nextMonth && (!toDate || targetMonth.getTime() <= toDate.getTime())) {
               goToMonth(targetMonth);
             }
           };
@@ -196,9 +170,7 @@ const Calendar = ({
                     disabled={
                       disableNavigation ||
                       !previousMonth ||
-                      (fromDate &&
-                        addYears(currentMonth, -1).getTime() <
-                          fromDate.getTime())
+                      (fromDate && addYears(currentMonth, -1).getTime() < fromDate.getTime())
                     }
                     aria-label="Go to previous year"
                     onClick={goToPreviousYear}
@@ -237,8 +209,7 @@ const Calendar = ({
                     disabled={
                       disableNavigation ||
                       !nextMonth ||
-                      (toDate &&
-                        addYears(currentMonth, 1).getTime() > toDate.getTime())
+                      (toDate && addYears(currentMonth, 1).getTime() > toDate.getTime())
                     }
                     aria-label="Go to next year"
                     onClick={goToNextYear}
@@ -251,8 +222,11 @@ const Calendar = ({
         },
         Day: ({ date, displayMonth }: DayProps) => {
           const buttonRef = React.useRef<HTMLButtonElement>(null);
-          const { activeModifiers, buttonProps, divProps, isButton, isHidden } =
-            useDayRender(date, displayMonth, buttonRef);
+          const { activeModifiers, buttonProps, divProps, isButton, isHidden } = useDayRender(
+            date,
+            displayMonth,
+            buttonRef as React.RefObject<HTMLButtonElement>,
+          );
 
           const { selected, today, disabled, range_middle } = activeModifiers;
 
@@ -264,10 +238,7 @@ const Calendar = ({
             return (
               <div
                 {...divProps}
-                className={cn(
-                  "flex items-center justify-center",
-                  divProps.className,
-                )}
+                className={cn("flex items-center justify-center", divProps.className)}
               />
             );
           }

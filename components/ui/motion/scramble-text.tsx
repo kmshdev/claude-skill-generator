@@ -15,8 +15,8 @@ export default function ScrambleText({
 }) {
   const [displayText, setDisplayText] = useState(text); // Initialize with final text to avoid hydration mismatch
   const [isClient, setIsClient] = useState(false);
-  const intervalRef = useRef<NodeJS.Timeout>();
-  const startTimeRef = useRef<number>();
+  const intervalRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const startTimeRef = useRef<number | undefined>(undefined);
   const [hasAnimated, setHasAnimated] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
 
@@ -65,10 +65,7 @@ export default function ScrambleText({
             text.slice(0, finalLength) +
               Array(scrambledLength)
                 .fill(0)
-                .map(
-                  () =>
-                    CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)],
-                )
+                .map(() => CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)])
                 .join(""),
           );
 
