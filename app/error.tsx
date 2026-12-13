@@ -57,7 +57,6 @@ export default function ErrorBoundary({
                 meta: error.digest ? `ID ${error.digest}` : undefined,
                 content: (
                   <CodeBlock
-                    bare
                     data={{
                       filename: "error.log",
                       language: "text",

@@ -64,11 +64,11 @@ export function GeneratorInputBar({
         variant="chips"
         heading="Try a documentation source"
         data={SUGGESTION_ITEMS}
+        disabled={isGenerating}
         onSelect={(_, prompt) => {
+          if (isGenerating) return;
           onUrlChange(prompt);
-          if (!isGenerating) {
-            onSubmit(prompt);
-          }
+          onSubmit(prompt);
         }}
       />
     </div>

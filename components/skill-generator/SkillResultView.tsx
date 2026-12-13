@@ -162,7 +162,6 @@ export function SkillResultView({ result, onDownload }: SkillResultViewProps) {
                 language: "text",
               }}
               collapseAfter={26}
-              onCopy={() => toast.success(`Copied ${file.shortName}`)}
             />
           </div>
         ),
@@ -255,9 +254,9 @@ export function SkillResultView({ result, onDownload }: SkillResultViewProps) {
                       meta: "~/.claude/skills/",
                       content: (
                         <CodeBlock
-                          bare
                           showLineNumbers={false}
                           data={{
+                            filename: "install.sh",
                             language: "bash",
                             code: `unzip ${folderName}.zip -d ~/.claude/skills/`,
                           }}
