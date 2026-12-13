@@ -1,9 +1,5 @@
-import HomeHero from "@/components/app/(home)/sections/hero/Hero";
+import { SkillGeneratorLanding } from "@/components/skill-generator/SkillGeneratorLanding";
 
 export default function Home() {
-  return (
-    <>
-      <HomeHero />
-    </>
-  );
+  return <SkillGeneratorLanding />;
 }
