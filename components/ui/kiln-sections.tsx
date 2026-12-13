@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Sparkle } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/action-button";
 import { Accordion } from "@/components/ui/disclosure";
 import { RollingNumber } from "@/components/ui/rolling-number";
@@ -93,12 +93,21 @@ export function InstallCommand({
   copyLabel: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const cmd = "unzip my-api-skill.zip -d ~/.claude/skills/";
 
-  const copy = () => {
-    void navigator.clipboard.writeText(cmd);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const copy = async () => {
+    if (!navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(cmd);
+    } catch {
+      return;
+    }
     setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied(false), 1600);
   };
 
   return (

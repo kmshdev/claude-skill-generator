@@ -12,7 +12,7 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/components/ui/action-button";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { Segmented } from "@/components/ui/segmented-control";
@@ -125,6 +125,8 @@ export function ArtifactPanel({
   const [direction, setDirection] = useState(0);
   const [keyboard, setKeyboard] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copyTimerRef.current), []);
 
   const go = (next: number, fromKeyboard = false) => {
     const clamped = Math.min(Math.max(next, 0), latest);
@@ -138,12 +140,16 @@ export function ArtifactPanel({
   };
 
   const copy = async () => {
+    if (!navigator.clipboard?.writeText) return;
     try {
-      await navigator.clipboard?.writeText(version.source);
-    } catch {}
+      await navigator.clipboard.writeText(version.source);
+    } catch {
+      return;
+    }
     onCopy?.(version.source);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
   };
 
   const download = () => {

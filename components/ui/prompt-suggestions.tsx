@@ -25,6 +25,8 @@ export type PromptSuggestionsProps = {
   /** Shows a refresh button (chips) that asks for new suggestions. */
   onRefresh?: () => void;
   refreshing?: boolean;
+  /** Disables all suggestion controls. */
+  disabled?: boolean;
   heading?: string;
   /** UI strings, for translating. */
   labels?: Partial<PromptSuggestionsLabels>;
@@ -55,6 +57,7 @@ export function PromptSuggestions({
   onSelect,
   onRefresh,
   refreshing = false,
+  disabled = false,
   heading,
   labels: labelOverrides,
   className,
@@ -87,8 +90,8 @@ export function PromptSuggestions({
                   <button
                     type="button"
                     onClick={() => send(s)}
-                    disabled={refreshing}
-                    className="flex h-8 max-w-80 items-center gap-1.5 rounded-full bg-foreground/[0.06] ps-3.5 pe-2.5 text-[0.8125rem] transition-[background-color,scale,opacity] duration-150 ease-out hover:bg-foreground/[0.1] active:scale-[0.97] disabled:opacity-50"
+                    disabled={disabled || refreshing}
+                    className="flex h-8 max-w-80 items-center gap-1.5 rounded-full bg-foreground/[0.06] ps-3.5 pe-2.5 text-[0.8125rem] transition-[background-color,scale,opacity] duration-150 ease-out hover:bg-foreground/[0.1] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
                   >
                     <span className="truncate">{s.title}</span>
                     <ArrowUpRight
@@ -107,7 +110,7 @@ export function PromptSuggestions({
                   iconWeight="bold"
                   label={labels.moreSuggestions}
                   onClick={onRefresh}
-                  disabled={refreshing}
+                  disabled={disabled || refreshing}
                   className={cn(
                     "[&_svg]:transition-transform",
                     refreshing && "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none",
@@ -137,7 +140,8 @@ export function PromptSuggestions({
               <button
                 type="button"
                 onClick={() => send(s)}
-                className="group flex h-full w-full items-center gap-3 rounded-[1.125rem] bg-surface p-1.5 pe-3.5 text-start transition-[background-color,scale] duration-150 ease-out hover:bg-surface-raised active:scale-[0.98]"
+                disabled={disabled}
+                className="group flex h-full w-full items-center gap-3 rounded-[1.125rem] bg-surface p-1.5 pe-3.5 text-start transition-[background-color,scale,opacity] duration-150 ease-out hover:bg-surface-raised active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
               >
                 {s.icon && <IconTile icon={s.icon} />}
                 <span className={cn("min-w-0 flex-1 py-1", !s.icon && "ps-2")}>

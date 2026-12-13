@@ -180,7 +180,7 @@ export function Toaster({
               index={index}
               expanded={expanded}
               offset={offset}
-              hiddenBehind={index >= visible}
+              hiddenBehind={!expanded && index >= visible}
               paused={expanded || hidden}
               dismissLabel={labels.dismiss}
               onHeight={(h) =>

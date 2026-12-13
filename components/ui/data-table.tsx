@@ -120,8 +120,10 @@ const compare = (a: unknown, b: unknown) =>
     : String(a ?? "").localeCompare(String(b ?? ""), "en", { numeric: true });
 
 const csvCell = (v: unknown) => {
-  const text = String(v ?? "");
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const raw = String(v ?? "");
+  // Prefix formula-leading cells as text to prevent spreadsheet formula evaluation.
+  const safe = /^[=+\-@\t\r]/.test(raw) || /^[\t ]+[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
 export function DataTable<R extends DataRow>({
@@ -181,6 +183,7 @@ export function DataTable<R extends DataRow>({
   };
 
   const copyCsv = async () => {
+    if (!navigator.clipboard?.writeText) return;
     const lines = [
       columns.map((c) => csvCell(c.label)).join(","),
       ...rows.map((row) => columns.map((c) => csvCell(row[c.key])).join(",")),
@@ -254,7 +257,7 @@ export function DataTable<R extends DataRow>({
             )}
           </AnimatePresence>
 
-          <div className="overflow-hidden">
+          <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-0 text-[0.8125rem]">
               <caption className="sr-only">{title}</caption>
               <thead>

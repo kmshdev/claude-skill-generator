@@ -93,9 +93,11 @@ export function KilnLanding({
   const go = (id: string) => {
     setMenu(false);
     const el = scroller.current;
-    const target = el?.querySelector<HTMLElement>(`#${id}`);
+    const target = el?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
     if (!el || !target) return;
-    el.scrollTo({ top: target.offsetTop - 56, behavior: reduce ? "auto" : "smooth" });
+    const top =
+      target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 56;
+    el.scrollTo({ top: Math.max(0, top), behavior: reduce ? "auto" : "smooth" });
   };
 
   return (

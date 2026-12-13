@@ -159,9 +159,12 @@ export function CodeBlock({
   const visible = collapsible && !expanded ? lines.slice(0, collapseAfter) : lines;
 
   const copy = async () => {
+    if (!navigator.clipboard?.writeText) return;
     try {
       await navigator.clipboard.writeText(code);
-    } catch {}
+    } catch {
+      return;
+    }
     onCopy?.(code);
     setCopied(true);
     clearTimeout(timer.current);
