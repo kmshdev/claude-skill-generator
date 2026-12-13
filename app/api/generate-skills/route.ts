@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { SkillGenerationResponse, SkillGenerationStreamEvent } from "@/types/skills";
 
 // Types for agent job creation response
 interface AgentJobResponse {
@@ -36,66 +37,161 @@ interface GeneratedSkillPackage {
 // Types for agent status/result response
 interface AgentStatusResponse {
   success: boolean;
-  status: "processing" | "completed" | "failed";
+  status: "processing" | "completed" | "failed" | "cancelled";
   data?: GeneratedSkillPackage;
   expiresAt?: string;
   creditsUsed?: number;
+}
+
+function createAbortError(message = "The operation was aborted."): DOMException {
+  return new DOMException(message, "AbortError");
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (error instanceof Error && error.name === "AbortError")
+  );
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function resolveFirecrawlApiKey(userApiKey?: unknown): {
+  apiKey?: string;
+  error?: string;
+} {
+  const isProductionMode = process.env.NEXT_PUBLIC_APP_MODE === "PRODUCTION";
+  if (isProductionMode) {
+    if (typeof userApiKey !== "string" || !userApiKey.trim()) {
+      return {
+        error: "API key is required. Please add your Firecrawl API key.",
+      };
+    }
+    return { apiKey: userApiKey.trim() };
+  }
+  const serverKey = process.env.FIRECRAWL_API_KEY;
+  if (!serverKey) {
+    return { error: "No Firecrawl API key configured." };
+  }
+  return { apiKey: serverKey };
+}
+
+async function cancelAgentJob(jobId: string, apiKey: string): Promise<void> {
+  try {
+    const response = await fetch(
+      `https://api.firecrawl.dev/v2/agent/${encodeURIComponent(jobId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+      },
+    );
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.warn(
+        `[Agent] Upstream cancel returned ${response.status} for job ${jobId}: ${errorText}`,
+      );
+    } else {
+      console.log(`[Agent] Cancelled upstream job ${jobId}`);
+    }
+  } catch (error) {
+    console.warn(`[Agent] Failed to cancel upstream job ${jobId}:`, error);
+  }
+}
+
+interface PollOptions {
+  maxAttempts?: number;
+  intervalMs?: number;
+  signal?: AbortSignal;
+  onProgress?: (info: {
+    attempt: number;
+    status: AgentStatusResponse["status"];
+    creditsUsed?: number;
+  }) => void;
 }
 
 // Helper to poll for agent completion with retry logic
 async function pollAgentStatus(
   jobId: string,
   apiKey: string,
-  maxAttempts = 200, // ~10 minutes with 3s intervals
-  intervalMs = 3000,
+  { maxAttempts = 200, intervalMs = 3000, signal, onProgress }: PollOptions = {},
 ): Promise<AgentStatusResponse> {
   console.log(`[Agent] Starting to poll job ${jobId}`);
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
     console.log(`[Agent] Poll attempt ${attempt + 1}/${maxAttempts}`);
 
     try {
       const response = await fetch(
-        `https://api.firecrawl.dev/v2/agent/${jobId}`,
+        `https://api.firecrawl.dev/v2/agent/${encodeURIComponent(jobId)}`,
         {
           method: "GET",
           headers: {
             Authorization: `Bearer ${apiKey}`,
           },
+          signal,
         },
       );
 
       if (!response.ok) {
         const errorText = await response.text();
         console.error(`[Agent] HTTP error: ${response.status} - ${errorText}`);
-        // Continue polling on HTTP errors (might be temporary)
-        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+        await abortableSleep(intervalMs, signal);
         continue;
       }
 
       const result = (await response.json()) as AgentStatusResponse;
       console.log(`[Agent] Status: ${result.status}`);
+      onProgress?.({
+        attempt: attempt + 1,
+        status: result.status,
+        creditsUsed: result.creditsUsed,
+      });
 
       if (result.status === "completed") {
         console.log("[Agent] Job completed!");
         return result;
       }
 
+      if (result.status === "cancelled") {
+        throw createAbortError("Agent job was cancelled");
+      }
+
       if (result.status === "failed") {
         throw new Error("Agent job failed");
       }
 
-      // Still processing, wait and retry
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      await abortableSleep(intervalMs, signal);
     } catch (error) {
-      // Handle network errors with retry
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
       if (
         error instanceof Error &&
-        (error.message.includes("ECONNRESET") ||
-          error.message.includes("fetch failed"))
+        (error.message.includes("ECONNRESET") || error.message.includes("fetch failed"))
       ) {
         console.log(`[Agent] Network error, retrying... (${error.message})`);
-        await new Promise((resolve) => setTimeout(resolve, intervalMs * 2));
+        await abortableSleep(intervalMs * 2, signal);
         continue;
       }
       throw error;
@@ -110,43 +206,20 @@ export async function POST(request: NextRequest) {
     const { url, apiKey: userApiKey } = await request.json();
 
     if (!url) {
-      return NextResponse.json(
-        { success: false, error: "URL is required" },
-        { status: 400 },
-      );
+      return NextResponse.json({ success: false, error: "URL is required" }, { status: 400 });
     }
 
     // Validate URL format
     try {
       new URL(url);
     } catch {
-      return NextResponse.json(
-        { success: false, error: "Invalid URL format" },
-        { status: 400 },
-      );
+      return NextResponse.json({ success: false, error: "Invalid URL format" }, { status: 400 });
     }
 
-    // Determine which API key to use based on app mode
-    const isProductionMode = process.env.NEXT_PUBLIC_APP_MODE === "PRODUCTION";
-    let apiKey: string | undefined;
-
-    if (isProductionMode) {
-      // In production mode, use the user-provided API key
-      if (!userApiKey) {
-        return NextResponse.json(
-          { success: false, error: "API key is required. Please add your Firecrawl API key." },
-          { status: 400 },
-        );
-      }
-      apiKey = userApiKey;
-    } else {
-      // In non-production mode, use the server environment variable
-      apiKey = process.env.FIRECRAWL_API_KEY;
-    }
-
+    const { apiKey, error: keyError } = resolveFirecrawlApiKey(userApiKey);
     if (!apiKey) {
       return NextResponse.json(
-        { success: false, error: "No Firecrawl API key configured." },
+        { success: false, error: keyError || "No Firecrawl API key configured." },
         { status: 400 },
       );
     }
@@ -330,13 +403,11 @@ IMPORTANT: Be extremely thorough - explore every page of the documentation. Extr
             properties: {
               name: {
                 type: "string",
-                description:
-                  "Filename (quickstart.md, common.md, scrape.md, etc.)",
+                description: "Filename (quickstart.md, common.md, scrape.md, etc.)",
               },
               content: {
                 type: "string",
-                description:
-                  "Complete markdown content starting with TL;DR section",
+                description: "Complete markdown content starting with TL;DR section",
               },
             },
           },
@@ -380,96 +451,227 @@ IMPORTANT: Be extremely thorough - explore every page of the documentation. Extr
       ],
     };
 
-    // Start the Firecrawl agent job
-    console.log(`[Agent] Starting job for URL: ${url}`);
-    const agentResponse = await fetch("https://api.firecrawl.dev/v2/agent", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        urls: [url],
-        prompt: agentPrompt,
-        schema,
-      }),
-    });
+    const wantsStream = request.headers.get("accept")?.includes("application/x-ndjson") ?? false;
+    const requestStartMs = Date.now();
 
-    if (!agentResponse.ok) {
-      const errorText = await agentResponse.text();
-      throw new Error(
-        `Firecrawl API error: ${agentResponse.status} - ${errorText}`,
-      );
-    }
-
-    const jobResponse = (await agentResponse.json()) as AgentJobResponse;
-    console.log(`[Agent] Job response:`, JSON.stringify(jobResponse));
-
-    if (!jobResponse.success || !jobResponse.id) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: jobResponse.error || "Failed to start agent job",
+    const executeGeneration = async (
+      emit?: (event: SkillGenerationStreamEvent) => void,
+    ): Promise<
+      | { status: number; payload: SkillGenerationResponse }
+      | { status: 499; payload: SkillGenerationResponse }
+    > => {
+      // Start the Firecrawl agent job
+      console.log(`[Agent] Starting job for URL: ${url}`);
+      const agentResponse = await fetch("https://api.firecrawl.dev/v2/agent", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
         },
-        { status: 500 },
-      );
-    }
+        body: JSON.stringify({
+          urls: [url],
+          prompt: agentPrompt,
+          schema,
+        }),
+        signal: request.signal,
+      });
 
-    // Poll for job completion
-    const result = await pollAgentStatus(jobResponse.id, apiKey);
+      if (!agentResponse.ok) {
+        const errorText = await agentResponse.text();
+        throw new Error(`Firecrawl API error: ${agentResponse.status} - ${errorText}`);
+      }
 
-    if (!result.success || !result.data) {
-      return NextResponse.json(
-        { success: false, error: "Failed to analyze documentation" },
-        { status: 500 },
-      );
-    }
+      const jobResponse = (await agentResponse.json()) as AgentJobResponse;
+      console.log(`[Agent] Job response:`, JSON.stringify(jobResponse));
 
-    const skillPackage = result.data;
-    console.log(
-      `[Agent] Generated skill package for: ${skillPackage.serviceName}`,
-    );
+      if (!jobResponse.success || !jobResponse.id) {
+        return {
+          status: 500,
+          payload: {
+            success: false,
+            error: jobResponse.error || "Failed to start agent job",
+          },
+        };
+      }
 
-    // Check if documentation was found
-    if (!skillPackage.hasDocumentation) {
-      return NextResponse.json({
-        success: true,
-        data: {
-          hasDocumentation: false,
-          message:
-            "No API documentation found at this URL. Please provide a link to developer/API documentation.",
-          sourceUrl: url,
+      const jobId = jobResponse.id;
+      let cancelRequested = false;
+      const triggerCancelOnce = () => {
+        if (cancelRequested) return;
+        cancelRequested = true;
+        void cancelAgentJob(jobId, apiKey);
+      };
+
+      if (request.signal.aborted) {
+        triggerCancelOnce();
+        throw createAbortError();
+      }
+
+      request.signal.addEventListener("abort", triggerCancelOnce, { once: true });
+
+      try {
+        emit?.({
+          type: "started",
+          jobId,
+          elapsedMs: Date.now() - requestStartMs,
+        });
+
+        const result = await pollAgentStatus(jobId, apiKey, {
+          signal: request.signal,
+          onProgress: ({ attempt, status, creditsUsed }) => {
+            emit?.({
+              type: "progress",
+              attempt,
+              status,
+              creditsUsed,
+              elapsedMs: Date.now() - requestStartMs,
+            });
+          },
+        });
+
+        if (!result.success || !result.data) {
+          return {
+            status: 500,
+            payload: {
+              success: false,
+              error: "Failed to analyze documentation",
+            },
+          };
+        }
+
+        const skillPackage = result.data;
+        console.log(`[Agent] Generated skill package for: ${skillPackage.serviceName}`);
+
+        if (!skillPackage.hasDocumentation) {
+          return {
+            status: 200,
+            payload: {
+              success: true,
+              data: {
+                hasDocumentation: false,
+                message:
+                  "No API documentation found at this URL. Please provide a link to developer/API documentation.",
+                sourceUrl: url,
+              },
+            },
+          };
+        }
+
+        const skillFolderName = skillPackage.skillName;
+        return {
+          status: 200,
+          payload: {
+            success: true,
+            data: {
+              hasDocumentation: true,
+              serviceName: skillPackage.serviceName,
+              serviceDescription: skillPackage.serviceDescription,
+              shortDescription: skillPackage.shortDescription,
+              skillFolderName,
+              files: {
+                skillMd: skillPackage.skillMd,
+                references: skillPackage.references,
+              },
+              endpoints: skillPackage.endpoints,
+              sourceUrl: url,
+              creditsUsed: result.creditsUsed,
+            },
+          },
+        };
+      } catch (error) {
+        if (isAbortError(error) || request.signal.aborted) {
+          triggerCancelOnce();
+        }
+        throw error;
+      } finally {
+        request.signal.removeEventListener("abort", triggerCancelOnce);
+      }
+    };
+
+    const mapErrorResponse = (error: unknown): { status: number; message: string } => {
+      const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
+
+      if (errorMessage.includes("402") || errorMessage.includes("insufficient")) {
+        return { status: 402, message: "Insufficient Firecrawl credits." };
+      }
+
+      if (errorMessage.includes("401") || errorMessage.includes("unauthorized")) {
+        return { status: 401, message: "Invalid API key." };
+      }
+
+      return { status: 500, message: errorMessage };
+    };
+
+    if (wantsStream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const emit = (event: SkillGenerationStreamEvent) => {
+            if (request.signal.aborted) return;
+            try {
+              controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            } catch {
+              // Stream already closed by client abort.
+            }
+          };
+
+          try {
+            const outcome = await executeGeneration(emit);
+            if (outcome.status >= 400) {
+              emit({
+                type: "error",
+                status: outcome.status,
+                error: outcome.payload.error || "Failed to generate skill",
+              });
+            } else {
+              emit({
+                type: "result",
+                payload: outcome.payload,
+                elapsedMs: Date.now() - requestStartMs,
+              });
+            }
+          } catch (error) {
+            if (!isAbortError(error) && !request.signal.aborted) {
+              console.error("Skill generation error:", error);
+              const mapped = mapErrorResponse(error);
+              emit({
+                type: "error",
+                status: mapped.status,
+                error: mapped.message,
+              });
+            }
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              // Ignore close errors if stream is already closed.
+            }
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
         },
       });
     }
 
-    // Return the generated skill package
-    // Use skillName directly as it's already in the correct format (lowercase-with-hyphens)
-    // The folder name matches the name field in SKILL.md frontmatter as per spec
-    const skillFolderName = skillPackage.skillName;
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        hasDocumentation: true,
-        serviceName: skillPackage.serviceName,
-        serviceDescription: skillPackage.serviceDescription,
-        shortDescription: skillPackage.shortDescription,
-        skillFolderName: skillFolderName,
-        files: {
-          skillMd: skillPackage.skillMd,
-          references: skillPackage.references,
-        },
-        endpoints: skillPackage.endpoints,
-        sourceUrl: url,
-        creditsUsed: result.creditsUsed,
-      },
-    });
+    const outcome = await executeGeneration();
+    return NextResponse.json(outcome.payload, { status: outcome.status });
   } catch (error) {
+    if (isAbortError(error)) {
+      return NextResponse.json(
+        { success: false, error: "Skill generation cancelled" },
+        { status: 499 },
+      );
+    }
+
     console.error("Skill generation error:", error);
 
-    const errorMessage =
-      error instanceof Error ? error.message : "An unexpected error occurred";
+    const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
 
     if (errorMessage.includes("402") || errorMessage.includes("insufficient")) {
       return NextResponse.json(
@@ -479,14 +681,39 @@ IMPORTANT: Be extremely thorough - explore every page of the documentation. Extr
     }
 
     if (errorMessage.includes("401") || errorMessage.includes("unauthorized")) {
+      return NextResponse.json({ success: false, error: "Invalid API key." }, { status: 401 });
+    }
+
+    return NextResponse.json({ success: false, error: errorMessage }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = (await request.json().catch(() => ({}))) as {
+      jobId?: unknown;
+      apiKey?: unknown;
+    };
+    const jobId = typeof body.jobId === "string" ? body.jobId.trim() : "";
+
+    if (!jobId) {
+      return NextResponse.json({ success: false, error: "jobId is required" }, { status: 400 });
+    }
+
+    const { apiKey, error: keyError } = resolveFirecrawlApiKey(body.apiKey);
+    if (!apiKey) {
       return NextResponse.json(
-        { success: false, error: "Invalid API key." },
-        { status: 401 },
+        { success: false, error: keyError || "No Firecrawl API key configured." },
+        { status: 400 },
       );
     }
 
+    await cancelAgentJob(jobId, apiKey);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Agent cancellation error:", error);
     return NextResponse.json(
-      { success: false, error: errorMessage },
+      { success: false, error: "Failed to cancel Firecrawl agent job" },
       { status: 500 },
     );
   }

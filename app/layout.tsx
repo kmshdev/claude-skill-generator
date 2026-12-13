@@ -1,18 +1,9 @@
-import { Metadata } from "next";
-import { PropsWithChildren, Suspense } from "react";
-import type { Viewport } from "next";
-import { Toaster } from "@/components/ui/shadcn/toast";
-import { getURL } from "@/utils/helpers";
-import { GeistMono } from "geist/font/mono";
-import { Roboto_Mono } from "next/font/google";
-import ColorStyles from "@/components/shared/color-styles/color-styles";
-import Scrollbar from "@/components/ui/scrollbar";
-import "styles-marketing/main.css";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { CurrencyProvider } from "@/contexts/CurrencyContext";
-import ReferrerCookie from "@/components/shared/referrer-cookie";
-import Header from "@/components/shared/header/Header";
-import { HeaderProvider } from "@/components/shared/header/HeaderContext";
+import { GeistMono } from "geist/font/mono";
+import { PropsWithChildren } from "react";
+import { Toaster } from "@/components/ui/toast-stack";
+import { getURL } from "@/utils/helpers";
 import "./globals.css";
 
 const suisse = localFont({
@@ -42,15 +33,9 @@ const suisse = localFont({
   display: "swap",
 });
 
-const robotoMono = Roboto_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-roboto-mono",
-});
 const meta = {
   title: "Claude Skill Generator",
-  description:
-    "Generate ready-to-use Claude Code skills from any documentation URL.",
+  description: "Generate ready-to-use Claude Code skills from any documentation URL.",
   cardImage: "/og.png",
   robots: "follow, index",
   favicon: "/favicon.png",
@@ -62,16 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: meta.title,
     description: meta.description,
     referrer: "origin-when-cross-origin",
-    keywords: [
-      "Claude Code",
-      "Skills",
-      "AI",
-      "Documentation",
-      "Generator",
-    ],
-    authors: [{ name: "Firecrawl team" }],
-    creator: "Firecrawl team",
-    publisher: "Firecrawl team",
+    keywords: ["Claude Code", "Skills", "AI", "Documentation", "Generator", "TUFFUI"],
     robots: meta.robots,
     icons: {
       icon: meta.favicon,
@@ -95,35 +71,17 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// To avoid zooming in on mobile
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export default function RootLayout({ children }: PropsWithChildren) {
   return (
-    <html lang="en">
-      <head>
-        <ColorStyles />
-      </head>
-      <body
-        className={`${GeistMono.variable} ${robotoMono.variable} ${suisse.variable} font-sans text-accent-black bg-background-base overflow-x-clip`}
-      >
-        <CurrencyProvider>
-          <HeaderProvider>
-            <Header />
-            <div className="fixed top-0 z-[2] cmw-container border-x border-border-faint h-screen pointer-events-none" />
-            <main className="overflow-x-clip">{children}</main>
-          </HeaderProvider>
-          <Scrollbar />
-          <Suspense>
-            <Toaster richColors toastOptions={{ duration: 3000 }} />
-          </Suspense>
-        </CurrencyProvider>
-        <ReferrerCookie />
+    <html lang="en" className={`${GeistMono.variable} ${suisse.variable}`}>
+      <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
+        <main className="min-h-dvh">{children}</main>
+        <Toaster />
       </body>
     </html>
   );

@@ -14,10 +14,10 @@ export default function LivePreviewFrame({
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
   const initialPositionSetRef = useRef(false);
-  const idleStartTimerRef = useRef<NodeJS.Timeout>();
-  const idleMoveTimerRef = useRef<NodeJS.Timeout>();
+  const idleStartTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const idleMoveTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [isConnecting, setIsConnecting] = useState(true);
   const [cursorPosition, setCursorPosition] = useState<{
@@ -178,10 +178,7 @@ export default function LivePreviewFrame({
       ws.addEventListener("message", (event) => {
         try {
           // Try to handle as raw base64 first
-          if (
-            typeof event.data === "string" &&
-            event.data.startsWith("data:image")
-          ) {
+          if (typeof event.data === "string" && event.data.startsWith("data:image")) {
             if (imgRef.current) {
               imgRef.current.src = event.data;
               return;
@@ -211,8 +208,7 @@ export default function LivePreviewFrame({
 
               // Calculate the scale factor between the original coordinates and our container
               const scaleX = imageRect.width / 1920;
-              const scaleY =
-                imageRect.height > 2000 ? 0 : imageRect.height / 1080;
+              const scaleY = imageRect.height > 2000 ? 0 : imageRect.height / 1080;
 
               if (x === 0 && y === 0) {
                 x = 1800;
@@ -292,10 +288,7 @@ export default function LivePreviewFrame({
   }, [sessionId]); // Re-run effect when sessionId changes
 
   return (
-    <div
-      ref={containerRef}
-      className="relative w-full h-full flex items-center justify-center"
-    >
+    <div ref={containerRef} className="relative w-full h-full flex items-center justify-center">
       {/* Cursor */}
       {cursorPosition && cursorPosition.x !== 0 && cursorPosition.y !== 0 && (
         <div
@@ -317,9 +310,7 @@ export default function LivePreviewFrame({
 
       {/* Children fallback */}
       {children && !imgRef.current?.src ? (
-        <div className="h-full w-full flex items-center justify-center">
-          {children}
-        </div>
+        <div className="h-full w-full flex items-center justify-center">{children}</div>
       ) : null}
 
       {/* Preview image */}

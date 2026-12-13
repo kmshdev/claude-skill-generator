@@ -5,8 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import CurvyRect from "@/components/shared/layout/curvy-rect";
 import { cn } from "@/lib/utils";
 
-interface FlameButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface FlameButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: React.ReactNode;
   className?: string;
   variant?: "primary" | "secondary";
@@ -43,7 +42,7 @@ export function FlameButton({
   const [flameIndex, setFlameIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
-  const intervalRef = useRef<NodeJS.Timeout>();
+  const intervalRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   useEffect(() => {
     if (isHovered || isPressed) {
@@ -129,9 +128,7 @@ export function FlameButton({
         </div>
       )}
 
-      <span className="relative z-10 flex items-center justify-center">
-        {children}
-      </span>
+      <span className="relative z-10 flex items-center justify-center">{children}</span>
     </button>
   );
 }

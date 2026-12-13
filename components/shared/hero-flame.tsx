@@ -70,7 +70,7 @@ interface HeroFlameProps {
 
 export function HeroFlame({ className, size = "medium" }: HeroFlameProps) {
   const [frameIndex, setFrameIndex] = useState(0);
-  const intervalRef = useRef<NodeJS.Timeout>();
+  const intervalRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   useEffect(() => {
     intervalRef.current = setInterval(() => {
@@ -91,29 +91,17 @@ export function HeroFlame({ className, size = "medium" }: HeroFlameProps) {
   };
 
   return (
-    <div
-      className={cn("flex gap-4 pointer-events-none select-none", className)}
-    >
+    <div className={cn("flex gap-4 pointer-events-none select-none", className)}>
       {/* Left flame */}
       <div className="relative overflow-hidden">
-        <pre
-          className={cn(
-            "text-heat-100 font-mono whitespace-pre",
-            sizeClasses[size],
-          )}
-        >
+        <pre className={cn("text-heat-100 font-mono whitespace-pre", sizeClasses[size])}>
           {flameFrames[frameIndex]}
         </pre>
       </div>
 
       {/* Right flame (mirrored) */}
       <div className="relative overflow-hidden -scale-x-100">
-        <pre
-          className={cn(
-            "text-heat-100 font-mono whitespace-pre",
-            sizeClasses[size],
-          )}
-        >
+        <pre className={cn("text-heat-100 font-mono whitespace-pre", sizeClasses[size])}>
           {flameFrames[frameIndex]}
         </pre>
       </div>

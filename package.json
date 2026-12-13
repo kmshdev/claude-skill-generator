@@ -1,18 +1,20 @@
 {
   "name": "claude-skill-generator",
   "version": "1.0.0",
-  "license": "MIT",
   "description": "Generate ready-to-use Claude Code skills from any documentation URL",
+  "license": "MIT",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "vp lint",
+    "prepare": "vp config"
   },
   "dependencies": {
     "@internationalized/date": "^3.5.4",
     "@mendable/firecrawl-js": "^4.5.0",
     "@number-flow/react": "^0.5.10",
+    "@phosphor-icons/react": "^2.1.10",
     "@radix-ui/react-accordion": "^1.1.2",
     "@radix-ui/react-alert-dialog": "^1.0.5",
     "@radix-ui/react-checkbox": "^1.0.4",
@@ -41,9 +43,9 @@
     "@remixicon/react": "^4.2.0",
     "@tabler/icons-react": "^3.0.1",
     "@tailwindcss/typography": "^0.5.13",
-    "@types/node": "^20.10.4",
-    "@types/react": "^18.2.42",
-    "@types/react-dom": "^18.2.17",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@types/react-syntax-highlighter": "^15.5.13",
     "class-variance-authority": "^0.7.0",
     "classnames": "^2.5.1",
@@ -54,24 +56,24 @@
     "date-fns": "^3.6.0",
     "dotenv": "^17.2.3",
     "file-saver": "^2.0.5",
-    "framer-motion": "^11.1.7",
+    "framer-motion": "^15.0.2",
     "geist": "^1.4.2",
     "jsoneditor": "^10.4.2",
     "jszip": "^3.10.1",
     "lodash-es": "^4.17.21",
     "lodash.debounce": "^4.0.8",
     "lucide-react": "^0.539.0",
-    "motion": "^12.20.2",
+    "motion": "^15.0.2",
     "nanoid": "^5.0.9",
-    "next": "15.2.6",
+    "next": "16.5.1",
     "next-themes": "^0.3.0",
     "pixi.js": "^8.9.0",
     "posthog-js": "^1.301.2",
     "posthog-node": "^5.17.2",
     "prism-react-renderer": "^2.3.1",
-    "react": "^19.2.0",
+    "react": "^19.3.1",
     "react-day-picker": "^8.10.1",
-    "react-dom": "^19.2.0",
+    "react-dom": "^19.3.1",
     "react-hook-form": "^7.61.1",
     "react-icons": "^5.0.1",
     "react-syntax-highlighter": "^15.6.1",
@@ -82,7 +84,7 @@
     "tailwind-merge": "^2.2.1",
     "tailwind-variants": "^0.2.1",
     "tailwindcss-animate": "^1.0.7",
-    "typescript": "^5.3.3",
+    "typescript": "^7.0.2",
     "use-stick-to-bottom": "^1.1.1",
     "usehooks-ts": "^3.1.1",
     "zod": "^3.23.8"
@@ -98,16 +100,26 @@
     "autoprefixer": "^10.4.22",
     "baseline-browser-mapping": "^2.9.0",
     "browserslist": "^4.28.1",
-    "eslint": "^8",
-    "eslint-config-next": "15.2.4",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.4",
     "postcss": "^8.4.32",
     "postcss-import": "^16.1.1",
     "postcss-nesting": "^13.0.2",
-    "prettier": "^3.4.2",
     "shiki": "1.22.0",
-    "tailwindcss": "3.4.17",
-    "tsx": "^4.20.5"
-  }
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.20.5",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+    "vite-plus": "1.10.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "bun",
+      "version": "1.4.5",
+      "onFail": "download"
+    }
+  },
+  "trustedDependencies": [
+    "core-js"
+  ]
 }
