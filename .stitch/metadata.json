@@ -1,0 +1,43 @@
+{
+  "projectId": "claude-skill-generator-tuffui",
+  "title": "Claude Skill Generator (TUFFUI)",
+  "deviceType": "DESKTOP",
+  "lastSyncTime": "2026-12-13T18:35:00+05:30",
+  "designSystem": {
+    "name": "TUFFUI Skill Studio",
+    "source": ".stitch/DESIGN.md",
+    "tailwindVersion": "4.3.5",
+    "tokens": [
+      "surface",
+      "surface-inset",
+      "surface-raised",
+      "brand",
+      "positive",
+      "negative",
+      "warning"
+    ]
+  },
+  "screens": {
+    "landing": {
+      "route": "/",
+      "component": "components/skill-generator/SkillGeneratorLanding.tsx",
+      "baseScreen": "tuffui/kiln-landing",
+      "description": "Full TUFFUI landing page featuring sticky header, asymmetric hero with SKILL.md manifest SpecSheet, live SkillWorkbench inside HeroProduct, 3-step pipeline, interactive TUFFUI component bento, architecture stats, FAQ disclosure, and footer."
+    },
+    "workbench": {
+      "route": "/ (HeroProduct embed)",
+      "component": "components/skill-generator/SkillWorkbench.tsx",
+      "description": "Interactive AI skill-generation workspace combining BYOK API key management, documentation URL input with PromptSuggestions, live AgentStatus + ResearchTrail progress, EmptyState error handling, StatGrid metrics, DataTable endpoints explorer, and ArtifactPanel + CodeBlock full-file viewer with ZIP export."
+    },
+    "error": {
+      "route": "/error",
+      "component": "app/error.tsx",
+      "description": "TUFFUI Shell + EmptyState error boundary with Disclosure stack trace viewer, CodeBlock copy, and Try Again / Go Home actions."
+    },
+    "notFound": {
+      "route": "/404",
+      "component": "app/not-found.tsx",
+      "description": "TUFFUI Shell + EmptyState 404 boundary with Go Back Home action."
+    }
+  }
+}
