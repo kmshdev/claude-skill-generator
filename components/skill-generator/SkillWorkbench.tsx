@@ -19,6 +19,7 @@ export function SkillWorkbench({ className }: SkillWorkbenchProps) {
     isProductionMode,
     url,
     setUrl,
+    activeUrl,
     isGenerating,
     error,
     setError,
@@ -84,7 +85,7 @@ export function SkillWorkbench({ className }: SkillWorkbenchProps) {
         {(isGenerating || (runStatus === "stopped" && !result && !error)) && (
           <GenerationProgressPanel
             label={currentStage.label}
-            detail={url ? `${currentStage.detail} · ${url}` : currentStage.detail}
+            detail={activeUrl ? `${currentStage.detail} · ${activeUrl}` : currentStage.detail}
             startedAt={startedAt}
             steps={finishedSteps}
             status={runStatus}

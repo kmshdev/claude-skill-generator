@@ -6,10 +6,25 @@ import { saveAs } from "file-saver";
 import { toast } from "@/components/ui/toast-stack";
 import type { AgentStatusStep } from "@/components/ui/agent-status";
 import type { ResearchQuery } from "@/components/ui/research-trail";
-import { GENERATION_PIPELINE_STAGES } from "@/lib/skill-generator-data";
-import type { SkillGenerationResponse, SkillGenerationResult } from "@/types/skills";
+import type {
+  SkillGenerationResponse,
+  SkillGenerationResult,
+  SkillGenerationStreamEvent,
+} from "@/types/skills";
 
 const STORAGE_KEY = "firecrawl_api_key";
+
+export interface CurrentStageInfo {
+  id: string;
+  label: string;
+  detail: string;
+}
+
+const INITIAL_STAGE: CurrentStageInfo = {
+  id: "submit",
+  label: "Starting Firecrawl v2 Agent",
+  detail: "Submitting documentation crawl and skill extraction job",
+};
 
 export function maskApiKey(key: string): string {
   if (key.length > 10) {
@@ -30,6 +45,7 @@ export function useSkillGenerator() {
   const isProductionMode = process.env.NEXT_PUBLIC_APP_MODE === "PRODUCTION";
 
   const [url, setUrl] = useState("");
+  const [activeUrl, setActiveUrl] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SkillGenerationResult | null>(null);
@@ -39,13 +55,13 @@ export function useSkillGenerator() {
   const [newApiKey, setNewApiKey] = useState("");
   const [showApiKeyInput, setShowApiKeyInput] = useState(false);
 
-  const [startedAt, setStartedAt] = useState<number>(Date.now());
-  const [stageIndex, setStageIndex] = useState(0);
+  const [startedAt, setStartedAt] = useState<number>(() => Date.now());
+  const [currentStage, setCurrentStage] = useState<CurrentStageInfo>(INITIAL_STAGE);
   const [finishedSteps, setFinishedSteps] = useState<AgentStatusStep[]>([]);
   const [runStatus, setRunStatus] = useState<"working" | "done" | "stopped" | "error">("working");
 
   const abortRef = useRef<AbortController | null>(null);
-  const stageTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const jobIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isProductionMode) return;
@@ -58,19 +74,13 @@ export function useSkillGenerator() {
     }
   }, [isProductionMode]);
 
-  const clearStageTimers = useCallback(() => {
-    for (const timer of stageTimersRef.current) {
-      clearTimeout(timer);
-    }
-    stageTimersRef.current = [];
-  }, []);
-
   useEffect(() => {
     return () => {
-      clearStageTimers();
-      abortRef.current?.abort();
+      const activeController = abortRef.current;
+      abortRef.current = null;
+      activeController?.abort();
     };
-  }, [clearStageTimers]);
+  }, []);
 
   const handleSaveApiKey = useCallback(() => {
     const trimmed = newApiKey.trim();
@@ -87,42 +97,32 @@ export function useSkillGenerator() {
     toast.success("Firecrawl API key saved locally");
   }, [newApiKey]);
 
-  const handleStop = useCallback(() => {
-    clearStageTimers();
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setIsGenerating(false);
-    setRunStatus("stopped");
-    toast("Skill generation stopped");
-  }, [clearStageTimers]);
-
-  const startStageProgression = useCallback(
-    (startMs: number) => {
-      clearStageTimers();
-      setStageIndex(0);
-      setFinishedSteps([]);
-      setRunStatus("working");
-      setStartedAt(startMs);
-
-      const delays = [3500, 12000, 28000];
-      delays.forEach((delay, idx) => {
-        const timer = setTimeout(() => {
-          const completedStage = GENERATION_PIPELINE_STAGES[idx];
-          setFinishedSteps((prev) => [
-            ...prev,
-            {
-              id: completedStage.id,
-              label: completedStage.label,
-              durationMs: delay,
-            },
-          ]);
-          setStageIndex(idx + 1);
-        }, delay);
-        stageTimersRef.current.push(timer);
+  const cancelUpstreamJob = useCallback(
+    (jobId: string | null) => {
+      if (!jobId) return;
+      const apiKey = isProductionMode ? localStorage.getItem(STORAGE_KEY) : undefined;
+      void fetch("/api/generate-skills", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId, apiKey }),
+      }).catch(() => {
+        // Request abort listener on POST also attempts cancellation.
       });
     },
-    [clearStageTimers],
+    [isProductionMode],
   );
+
+  const handleStop = useCallback(() => {
+    const activeController = abortRef.current;
+    const activeJobId = jobIdRef.current;
+    abortRef.current = null;
+    jobIdRef.current = null;
+    activeController?.abort();
+    cancelUpstreamJob(activeJobId);
+    setIsGenerating(false);
+    setRunStatus("stopped");
+    toast("Cancelled skill generation and requested agent stop");
+  }, [cancelUpstreamJob]);
 
   const handleGenerate = useCallback(
     async (overrideUrl?: string) => {
@@ -156,32 +156,34 @@ export function useSkillGenerator() {
         return;
       }
 
-      abortRef.current?.abort();
+      const previousController = abortRef.current;
+      const previousJobId = jobIdRef.current;
       const controller = new AbortController();
       abortRef.current = controller;
+      jobIdRef.current = null;
+      previousController?.abort();
+      cancelUpstreamJob(previousJobId);
 
+      const isCurrentRun = () => abortRef.current === controller && !controller.signal.aborted;
+
+      const startMs = Date.now();
+      setActiveUrl(targetUrl);
       setIsGenerating(true);
       setError(null);
       setResult(null);
-      const startMs = Date.now();
-      startStageProgression(startMs);
+      setStartedAt(startMs);
+      setFinishedSteps([]);
+      setCurrentStage(INITIAL_STAGE);
+      setRunStatus("working");
 
-      try {
-        const response = await fetch("/api/generate-skills", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: targetUrl, apiKey }),
-          signal: controller.signal,
-        });
+      const applyCompletedPayload = (data: SkillGenerationResponse, elapsedMs: number) => {
+        if (!isCurrentRun()) return;
 
-        const data: SkillGenerationResponse = await response.json();
-
-        if (!response.ok || !data.success || !data.data) {
+        if (!data.success || !data.data) {
           throw new Error(data.error || "Failed to generate skill");
         }
 
         if (!data.data.hasDocumentation) {
-          clearStageTimers();
           setRunStatus("error");
           setError(
             data.data.message || "No API or technical documentation was detected at this URL.",
@@ -189,20 +191,116 @@ export function useSkillGenerator() {
           return;
         }
 
-        clearStageTimers();
-        const totalMs = Date.now() - startMs;
-        setFinishedSteps(
-          GENERATION_PIPELINE_STAGES.map((s, idx) => ({
-            id: s.id,
-            label: s.label,
-            durationMs: Math.round(totalMs / (GENERATION_PIPELINE_STAGES.length - idx + 1)),
-          })),
-        );
+        setFinishedSteps((prev) => {
+          const completedStep: AgentStatusStep = {
+            id: "agent-completed",
+            label: "Crawled docs & compiled skill package",
+            durationMs: elapsedMs,
+          };
+          return prev.some((step) => step.id === completedStep.id)
+            ? prev
+            : [...prev, completedStep];
+        });
         setRunStatus("done");
         setResult(data.data);
         toast.success(`Generated ${data.data.serviceName || "Claude"} skill package`);
+      };
+
+      try {
+        const response = await fetch("/api/generate-skills", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/x-ndjson, application/json",
+          },
+          body: JSON.stringify({ url: targetUrl, apiKey }),
+          signal: controller.signal,
+        });
+
+        if (!isCurrentRun()) return;
+
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/x-ndjson") || !response.body) {
+          const data: SkillGenerationResponse = await response.json();
+          if (!isCurrentRun()) return;
+          if (!response.ok || !data.success || !data.data) {
+            throw new Error(data.error || "Failed to generate skill");
+          }
+          applyCompletedPayload(data, Date.now() - startMs);
+          return;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let sawTerminalEvent = false;
+
+        const processLine = (line: string) => {
+          const trimmed = line.trim();
+          if (!trimmed || !isCurrentRun()) return;
+
+          const event = JSON.parse(trimmed) as SkillGenerationStreamEvent;
+
+          if (event.type === "started") {
+            jobIdRef.current = event.jobId;
+            setFinishedSteps((prev) =>
+              prev.some((step) => step.id === "job-started")
+                ? prev
+                : [
+                    ...prev,
+                    {
+                      id: "job-started",
+                      label: "Started Firecrawl v2 Agent job",
+                      durationMs: event.elapsedMs,
+                    },
+                  ],
+            );
+            setCurrentStage({
+              id: "processing",
+              label: "Running Firecrawl v2 Agent",
+              detail: "Awaiting first status poll from Firecrawl",
+            });
+          } else if (event.type === "progress") {
+            setCurrentStage({
+              id: "processing",
+              label: "Running Firecrawl v2 Agent",
+              detail: `Status: ${event.status} · poll #${event.attempt}`,
+            });
+          } else if (event.type === "error") {
+            sawTerminalEvent = true;
+            throw new Error(event.error || "Failed to generate skill");
+          } else if (event.type === "result") {
+            sawTerminalEvent = true;
+            applyCompletedPayload(event.payload, event.elapsedMs);
+          }
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (!isCurrentRun()) {
+            void reader.cancel().catch(() => {});
+            return;
+          }
+          if (value) {
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              processLine(line);
+            }
+          }
+          if (done) break;
+        }
+
+        if (buffer.trim() && isCurrentRun()) {
+          processLine(buffer);
+        }
+
+        if (!sawTerminalEvent && isCurrentRun()) {
+          throw new Error("Connection closed before generation completed");
+        }
       } catch (err) {
-        clearStageTimers();
+        if (!isCurrentRun()) return;
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
@@ -211,11 +309,14 @@ export function useSkillGenerator() {
         setError(message);
         toast.error("Skill generation failed", { description: message });
       } finally {
-        setIsGenerating(false);
-        abortRef.current = null;
+        if (abortRef.current === controller) {
+          setIsGenerating(false);
+          abortRef.current = null;
+          jobIdRef.current = null;
+        }
       }
     },
-    [url, isProductionMode, hasApiKey, startStageProgression, clearStageTimers],
+    [url, isProductionMode, hasApiKey, cancelUpstreamJob],
   );
 
   const handleDownload = useCallback(async () => {
@@ -239,27 +340,28 @@ export function useSkillGenerator() {
     toast.success(`Downloaded ${folderName}.zip`);
   }, [result]);
 
+  const displayUrl = result?.sourceUrl || activeUrl || url;
+
   const researchQueries: ResearchQuery[] = useMemo(() => {
     if (!isGenerating && !result) return [];
-    const domain = safeHostname(result?.sourceUrl || url);
-    const activeUrl = result?.sourceUrl || url;
+    const domain = safeHostname(displayUrl);
     const refsCount = result?.files?.references.length ?? 0;
     const endpointsCount = result?.endpoints?.length ?? 0;
 
     return [
       {
         id: "discover",
-        query: `Discover & parse ${domain}`,
-        status: result ? "done" : stageIndex >= 1 ? "done" : "searching",
+        query: `Crawl & extract ${domain}`,
+        status: result ? "done" : "searching",
         pages: [
           {
             id: "entry",
             domain,
             title: result?.serviceName
               ? `${result.serviceName} Documentation`
-              : activeUrl || "Target Documentation",
-            url: activeUrl || undefined,
-            status: result ? "used" : stageIndex >= 1 ? "used" : "reading",
+              : displayUrl || "Target Documentation",
+            url: displayUrl || undefined,
+            status: result ? "used" : "reading",
             facts: result ? endpointsCount || 1 : undefined,
           },
           ...(result
@@ -270,16 +372,7 @@ export function useSkillGenerator() {
                 status: "used" as const,
                 facts: Math.max(1, Math.round(ref.content.length / 450)),
               })) ?? [])
-            : stageIndex >= 2
-              ? [
-                  {
-                    id: "extract-refs",
-                    domain,
-                    title: "Extracting endpoint schemas & auth reference files",
-                    status: "reading" as const,
-                  },
-                ]
-              : []),
+            : []),
         ],
       },
       ...(result
@@ -301,15 +394,13 @@ export function useSkillGenerator() {
           ]
         : []),
     ];
-  }, [isGenerating, result, url, stageIndex]);
-
-  const currentStage =
-    GENERATION_PIPELINE_STAGES[Math.min(stageIndex, GENERATION_PIPELINE_STAGES.length - 1)];
+  }, [isGenerating, result, displayUrl]);
 
   return {
     isProductionMode,
     url,
     setUrl,
+    activeUrl,
     isGenerating,
     error,
     setError,

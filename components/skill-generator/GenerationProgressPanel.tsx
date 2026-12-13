@@ -35,7 +35,11 @@ export function GenerationProgressPanel({
         <Thinking
           size="sm"
           label={isGenerating ? "Agent crawl in progress" : "Run finished"}
-          words={isGenerating ? ["Crawling docs", "Extracting endpoints", "Writing SKILL.md"] : []}
+          words={
+            isGenerating
+              ? ["Submitting job", "Polling Firecrawl agent", "Awaiting skill bundle"]
+              : []
+          }
         />
       </div>
 

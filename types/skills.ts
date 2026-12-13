@@ -76,6 +76,30 @@ export interface SkillGenerationResponse {
   error?: string;
 }
 
+export type SkillGenerationStreamEvent =
+  | {
+      type: "started";
+      jobId: string;
+      elapsedMs: number;
+    }
+  | {
+      type: "progress";
+      attempt: number;
+      status: "processing" | "completed" | "failed" | "cancelled";
+      creditsUsed?: number;
+      elapsedMs: number;
+    }
+  | {
+      type: "result";
+      payload: SkillGenerationResponse;
+      elapsedMs: number;
+    }
+  | {
+      type: "error";
+      status: number;
+      error: string;
+    };
+
 // Cache structure for localStorage
 export interface CachedApiData {
   url: string;
